@@ -82,8 +82,13 @@ export class AgentCore {
       const savedUi = await core.storage.read<Partial<UiConfig>>('ui.json', {});
       const validBg: ChatBackgroundPreset[] = ['white', 'yellow', 'green', 'blue', 'gray'];
       if (savedUi?.chatBackground && validBg.includes(savedUi.chatBackground)) {
-        core.uiConfig = { chatBackground: savedUi.chatBackground };
+        core.uiConfig = { chatBackground: savedUi.chatBackground, activeSessionId: savedUi.activeSessionId };
       }
+      // Restore the last active session if it still exists in the index.
+      const savedActive = savedUi.activeSessionId
+        ? core.sessions.find(s => s.id === savedUi.activeSessionId)
+        : undefined;
+      if (savedActive) core.active = savedActive;
       await core.initProxy();
       await mkdir(core.storage.path('mcp/home'), { recursive: true });
       await core.storage.write('settings.json', { coreVersion: '0.2.0', piVersion: '1.7.0', credentialMode: 'portable-local-key' });
@@ -205,6 +210,11 @@ export class AgentCore {
     if (this.manager?.getEntries().some(e => e.type === 'message')) this.active.hasMessages = true;
     this.active.updatedAt = new Date().toISOString();
     await this.storage.write('sessions/index.json', this.sessions);
+    await this.persistActiveId();
+  }
+  private async persistActiveId() {
+    this.uiConfig = { ...this.uiConfig, activeSessionId: this.active?.id };
+    await this.storage.write('ui.json', this.uiConfig);
   }
   private start(kind: 'prompt' | 'compact', text: string): { runId: string } {
     this.idle(); check(this.active, '请先新建或打开会话');
@@ -281,7 +291,7 @@ export class AgentCore {
         const validBg: ChatBackgroundPreset[] = ['white', 'yellow', 'green', 'blue', 'gray'];
         const bg = typeof p.chatBackground === 'string' ? p.chatBackground : 'white';
         check(validBg.includes(bg as ChatBackgroundPreset), '无效的背景颜色预设');
-        this.uiConfig = { chatBackground: bg as ChatBackgroundPreset };
+        this.uiConfig = { ...this.uiConfig, chatBackground: bg as ChatBackgroundPreset };
         await this.storage.write('ui.json', this.uiConfig);
         return structuredClone(this.uiConfig);
       }
@@ -309,7 +319,7 @@ export class AgentCore {
       }
       case 'sessions.open': {
         validId(p.id); const item = this.sessions.find(s => s.id === p.id); check(item, '会话不存在');
-        await this.invalidate(); this.active = item; return this.snapshot(item.id);
+        await this.invalidate(); this.active = item; await this.persistActiveId(); return this.snapshot(item.id);
       }
       case 'sessions.relocate': {
         validId(p.id); const item = this.sessions.find(s => s.id === p.id); check(item, '会话不存在');
