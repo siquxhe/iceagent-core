@@ -35,6 +35,8 @@ export interface ProxyConfig {
 export type ChatBackgroundPreset = 'white' | 'yellow' | 'green' | 'blue' | 'gray';
 export interface UiConfig {
   chatBackground: ChatBackgroundPreset;
+  /** Id of the last active session; restored on core startup. */
+  activeSessionId?: string;
 }
 export interface SkillConfig { id: string; name: string; description: string; enabled: boolean }
 export type McpConfig = {
