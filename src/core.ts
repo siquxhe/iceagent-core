@@ -85,10 +85,20 @@ export class AgentCore {
         core.uiConfig = { chatBackground: savedUi.chatBackground, activeSessionId: savedUi.activeSessionId };
       }
       // Restore the last active session if it still exists in the index.
-      const savedActive = savedUi.activeSessionId
+      let active = savedUi.activeSessionId
         ? core.sessions.find(s => s.id === savedUi.activeSessionId)
         : undefined;
-      if (savedActive) core.active = savedActive;
+      // Migration fallback: older installs wrote no activeSessionId, or the
+      // saved id points at a removed session; fall back to the most recently
+      // updated conversation so upgraded users are not left on an empty view.
+      if (!active && core.sessions.length > 0) {
+        active = core.sessions.reduce((latest, s) =>
+          (latest.updatedAt ?? "") >= (s.updatedAt ?? "") ? latest : s);
+      }
+      if (active) {
+        core.active = active;
+        await core.persistActiveId();
+      }
       await core.initProxy();
       await mkdir(core.storage.path('mcp/home'), { recursive: true });
       await core.storage.write('settings.json', { coreVersion: '0.2.0', piVersion: '1.7.0', credentialMode: 'portable-local-key' });
